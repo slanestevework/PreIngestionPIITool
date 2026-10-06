@@ -39,7 +39,9 @@ spec:
           name: http
         env:
         - name: PII_SCANNER_API_BASE
-          value: http://pii-scanner-api:8000
+          value: http://pii-scanner-api:80
+        - name: PII_SCANNER_DEMO_URL
+          value: https://pii-scanner-demo-48572-imoapi-xgd502np-ts.apps.osxgdch502np.southernco.com
         - name: PII_SCANNER_API_KEY
           valueFrom:
             secretKeyRef:

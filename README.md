@@ -21,8 +21,12 @@ It combines:
 - Strict fallback options to catch misses in narrative text
 - Downloadable outputs:
   - `pii_findings.csv`
+  - `scanner_results.json` / `pipeline_results.json`: complete PII, DQ, AI, remediation summaries, and errors for the selected checks
+  - `scanner_summary.csv` / `pipeline_summary.csv`: one summary row per file, including DQ scores and failed-check counts
   - `cloud_ready_outputs.zip`
   - `remediation_report.csv` (inside ZIP)
+
+Result reports can contain sensitive findings and sample values. Store and share them securely. Remediated data remains a separate download; the pipeline JSON does not include the remediated CSV payload.
 
 ## Project Files
 
@@ -59,6 +63,9 @@ streamlit run .\app.py
 ```
 
 Open the local URL shown in terminal (typically `http://localhost:8501`).
+
+The pipeline page runs separately with `streamlit run demo_pipeline.py --server.port 8502`.
+Set `PII_SCANNER_DEMO_URL` on the scanner page and `PII_SCANNER_APP_URL` on the pipeline page to show reciprocal sidebar links. For local use, set these to `http://localhost:8502` and `http://localhost:8501`, respectively. The OpenShift UI manifests configure the published HTTPS routes.
 
 ## Run API Service
 

@@ -15,6 +15,7 @@ import pandas as pd
 import requests
 from fastavro import reader, writer as avro_writer
 import streamlit as st
+from result_exports import build_result_downloads
 
 if os.name == "nt":
     import truststore
@@ -528,6 +529,9 @@ run_clicked = st.button("Scan", type="primary", key="main_scan_button")
 st.caption("Scan files for PII and data quality issues before ingestion.")
 
 with st.sidebar:
+    pipeline_page_url = os.getenv("PII_SCANNER_DEMO_URL", "").strip()
+    if pipeline_page_url:
+        st.link_button("Open Ingestion Pipeline", pipeline_page_url)
     st.header("DQ API Backend")
     api_base = st.text_input(
         "FastAPI base URL",
@@ -1248,11 +1252,12 @@ if run_clicked and input_files and (run_scan or run_dq or run_ai_dq):
             data=findings_bytes,
             file_name="pii_findings.csv",
             mime="text/csv",
+            on_click="ignore",
         )
 
+    remediation_records: list[RemediationRecord] = []
     if run_scan and build_anonymized and scans:
         zip_buffer = io.BytesIO()
-        remediation_records: list[RemediationRecord] = []
         with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
             for scan in scans:
                 scan_findings_df = pd.DataFrame(scan.findings)
@@ -1314,7 +1319,58 @@ if run_clicked and input_files and (run_scan or run_dq or run_ai_dq):
             data=zip_buffer.getvalue(),
             file_name="cloud_ready_outputs.zip",
             mime="application/zip",
+            on_click="ignore",
         )
+
+    report = {
+        "schema_version": 1,
+        "application": "scanner",
+        "file_statuses": file_statuses,
+        "pii_findings": all_findings,
+        "scan_stats": all_stats,
+        "dq_input_reports": dq_input_reports,
+        "dq_output_report": dq_output_report,
+        "anomalies": anomaly_results,
+        "dq_narratives": dq_narratives,
+        "semantic_pii_risks": semantic_risks,
+        "regulatory_flags": regulatory_flags,
+        "quasi_identifiers": quasi_groups,
+        "format_anomalies": format_anomalies,
+        "plausibility_issues": plausibility_issues,
+        "consistency_issues": consistency_issues,
+        "completeness_issues": completeness_issues,
+        "auto_expectations": auto_expectation_runs,
+        "auto_expectation_narratives": auto_expectation_narratives,
+        "dq_api_errors": dq_api_errors,
+        "remediation": remediation_records,
+    }
+    summary_rows = []
+    for status in file_statuses:
+        dq_report = dq_input_reports.get(status.file_name)
+        summary_rows.append({
+            "File": status.file_name,
+            "Status": status.state,
+            "Size MB": status.size_mb,
+            "Details": status.detail,
+            "PII Findings": sum(
+                len(scan.findings) for scan in scans if scan.file_name == status.file_name
+            ),
+            "DQ Checks": dq_report.evaluated if dq_report else None,
+            "DQ Passed": dq_report.successful if dq_report else None,
+            "DQ Failed": dq_report.failed if dq_report else None,
+            "DQ Score (%)": round(dq_report.success_rate * 100, 2) if dq_report else None,
+            "DQ API Errors": len(dq_api_errors.get(status.file_name, {})),
+        })
+    report_bytes, summary_bytes = build_result_downloads(report, summary_rows)
+    st.subheader("Download Results")
+    st.download_button(
+        "Download Full Results (JSON)", report_bytes,
+        file_name="scanner_results.json", mime="application/json", on_click="ignore",
+    )
+    st.download_button(
+        "Download Results Summary (CSV)", summary_bytes,
+        file_name="scanner_summary.csv", mime="text/csv", on_click="ignore",
+    )
 
 elif run_clicked and not run_scan:
     st.info("PII detection is turned off. Enable 'Detect PII' and run scan.")

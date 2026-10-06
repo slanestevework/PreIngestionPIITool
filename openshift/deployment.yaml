@@ -58,7 +58,7 @@ spec:
             memory: 384Mi
           limits:
             cpu: "1"
-            memory: 1Gi
+            memory: 3Gi
 ---
 apiVersion: v1
 kind: Service

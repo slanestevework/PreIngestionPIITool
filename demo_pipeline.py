@@ -27,6 +27,7 @@ import pandas as pd
 import requests
 import streamlit as st
 from fastavro import reader as avro_reader
+from result_exports import build_result_downloads
 
 # ---------------------------------------------------------------------------
 # Config
@@ -604,6 +605,7 @@ def _render_remediation_result(result: dict[str, Any], file_name: str) -> None:
             data=remediated_csv.encode("utf-8"),
             file_name=f"remediated_{Path(file_name).stem}.csv",
             mime="text/csv",
+            on_click="ignore",
         )
 
 
@@ -656,6 +658,9 @@ st.set_page_config(
 
 # Sidebar — connection settings
 with st.sidebar:
+    scanner_page_url = os.getenv("PII_SCANNER_APP_URL", "").strip()
+    if scanner_page_url:
+        st.link_button("Open PII Scanner", scanner_page_url)
     st.header("API Connection")
     managed_api_base = bool(os.getenv("PII_SCANNER_API_BASE", "").strip())
     api_base = st.text_input(
@@ -984,21 +989,53 @@ if run_clicked and uploaded_files and (do_pii or do_dq or do_remediation):
         _render_pipeline_result(results[0])
 
     # Summary table
+    summary_rows = []
+    for pr in results:
+        row: dict[str, Any] = {"File": pr.file_name}
+        if pr.pii_result:
+            row["PII Findings"] = len(pr.pii_result.get("findings", []))
+        if pr.dq_result:
+            row["DQ Checks"] = pr.dq_result.get("evaluated", 0)
+            row["DQ Passed"] = pr.dq_result.get("successful", 0)
+            row["DQ Failed"] = pr.dq_result.get("failed", 0)
+            evaluated = pr.dq_result.get("evaluated", 0)
+            successful = pr.dq_result.get("successful", 0)
+            row["DQ Score (%)"] = round(successful / evaluated * 100, 2) if evaluated else 100.0
+        if pr.remediation_result:
+            row["Cells Remediated"] = pr.remediation_result.get("total_cells_changed", 0)
+        row["Errors"] = len(pr.errors)
+        summary_rows.append(row)
     if len(results) > 1:
         st.divider()
         st.markdown("#### Summary across all files")
-        summary_rows = []
-        for pr in results:
-            row: dict[str, Any] = {"File": pr.file_name}
-            if pr.pii_result:
-                findings = pr.pii_result.get("findings", [])
-                row["PII Findings"] = len(findings)
-            if pr.dq_result:
-                evaluated = pr.dq_result.get("evaluated", 0)
-                successful = pr.dq_result.get("successful", 0)
-                row["DQ Score"] = f"{round(successful/evaluated*100) if evaluated else 0}%"
-            if pr.remediation_result:
-                row["Cells Remediated"] = pr.remediation_result.get("total_cells_changed", 0)
-            row["Errors"] = len(pr.errors)
-            summary_rows.append(row)
         st.dataframe(pd.DataFrame(summary_rows), use_container_width=True)
+
+    report = {
+        "schema_version": 1,
+        "application": "pipeline",
+        "files": [
+            {
+                "file_name": result.file_name,
+                "pii": result.pii_result,
+                "dq": result.dq_result,
+                "ai_dq": result.ai_dq_result,
+                "remediation": {
+                    key: value for key, value in result.remediation_result.items()
+                    if key != "remediated_csv"
+                } if result.remediation_result is not None else None,
+                "errors": result.errors,
+            }
+            for result in results
+        ],
+        "api_calls": api_logs,
+    }
+    report_bytes, summary_bytes = build_result_downloads(report, summary_rows)
+    st.subheader("Download Results")
+    st.download_button(
+        "Download Full Results (JSON)", report_bytes,
+        file_name="pipeline_results.json", mime="application/json", on_click="ignore",
+    )
+    st.download_button(
+        "Download Results Summary (CSV)", summary_bytes,
+        file_name="pipeline_summary.csv", mime="text/csv", on_click="ignore",
+    )
