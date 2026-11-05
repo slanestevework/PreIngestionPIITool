@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 from fastavro import reader
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from scanner import scan_dataframe
@@ -408,10 +408,12 @@ async def quality_ai_analysis_file(
 
 @app.post("/remediate/file", dependencies=[Depends(_require_api_key)])
 async def remediate_file(
+    response: Response,
     file: UploadFile = File(...),
     mode: str = "redact",
     salt: str = "api-remediation-salt",
     include_review: bool = True,
+    x_remediation_salt: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Scan a file for PII and return a remediated CSV plus a remediation summary."""
     extension = Path(file.filename or "").suffix.lower().lstrip(".")
@@ -442,13 +444,16 @@ async def remediate_file(
         findings_df=findings_df,
         remediation_mode=mode,
         include_review_findings=include_review,
-        hash_salt=salt,
+        hash_salt=x_remediation_salt if x_remediation_salt is not None else salt,
         strict_person_fallback=True,
         strict_location_fallback=True,
         strict_common_fallback=True,
         strict_date_fallback=True,
         selected_patterns=None,
     )
+
+    if x_remediation_salt is not None:
+        response.headers["X-Remediation-Salt-Accepted"] = "true"
 
     return {
         "source": source_name,

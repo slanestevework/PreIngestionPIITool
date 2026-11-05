@@ -15,7 +15,9 @@ pii_findings.csv
 pii_stats.csv
 
 # Local env/config
-.env
+.env*
+node_modules
+data/part-m-00000.avro
 
 # Optional docs and presentation artifacts can be excluded from runtime image.
 PRESENTATION_CONTENT.md

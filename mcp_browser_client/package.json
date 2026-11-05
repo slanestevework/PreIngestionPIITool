@@ -1,0 +1,8 @@
+{
+  "name": "mcp-browser-client",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "lucide": "^0.468.0"
+  }
+}

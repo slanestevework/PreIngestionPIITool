@@ -1,0 +1,145 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: pii-scanner-workbench
+parameters:
+- name: NAMESPACE
+  required: true
+- name: WORKBENCH_HOST
+  required: true
+objects:
+- apiVersion: build.openshift.io/v1
+  kind: BuildConfig
+  metadata:
+    name: pii-scanner-workbench
+  spec:
+    source:
+      type: Binary
+    strategy:
+      type: Docker
+      dockerStrategy:
+        dockerfilePath: Dockerfile
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    output:
+      to:
+        kind: ImageStreamTag
+        name: pii-scanner-api:workbench
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: pii-scanner-workbench
+    labels:
+      app: pii-scanner-workbench
+    annotations:
+      image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"pii-scanner-api:workbench"},"fieldPath":"spec.template.spec.containers[?(@.name==\"workbench\")].image"}]'
+  spec:
+    replicas: 1
+    strategy:
+      type: Recreate
+    selector:
+      matchLabels:
+        app: pii-scanner-workbench
+    template:
+      metadata:
+        labels:
+          app: pii-scanner-workbench
+      spec:
+        containers:
+        - name: workbench
+          image: image-registry.openshift-image-registry.svc:5000/${NAMESPACE}/pii-scanner-api:workbench
+          imagePullPolicy: Always
+          ports:
+          - name: http
+            containerPort: 8765
+          env:
+          - name: MCP_URL
+            value: http://pii-scanner-mcp/mcp
+          - name: MCP_WORKBENCH_MCP_KEY
+            valueFrom:
+              secretKeyRef:
+                name: pii-scanner-mcp-credentials
+                key: mcp-key
+          - name: MCP_WORKBENCH_USERNAME
+            value: demo
+          - name: MCP_WORKBENCH_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pii-scanner-workbench-auth
+                key: password
+          - name: MCP_WORKBENCH_ALLOWED_HOSTS
+            value: ${WORKBENCH_HOST}
+          - name: MCP_WORKBENCH_ORIGIN
+            value: https://${WORKBENCH_HOST}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders:
+              - name: Host
+                value: ${WORKBENCH_HOST}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders:
+              - name: Host
+                value: ${WORKBENCH_HOST}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+          - name: temporary
+            mountPath: /tmp
+        volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: pii-scanner-workbench
+  spec:
+    selector:
+      app: pii-scanner-workbench
+    ports:
+    - name: http
+      port: 80
+      targetPort: http
+- apiVersion: route.openshift.io/v1
+  kind: Route
+  metadata:
+    name: pii-scanner-workbench
+    annotations:
+      haproxy.router.openshift.io/timeout: 330s
+  spec:
+    host: ${WORKBENCH_HOST}
+    to:
+      kind: Service
+      name: pii-scanner-workbench
+    port:
+      targetPort: http
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect

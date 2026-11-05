@@ -3,7 +3,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 .env
-.vscode/
+.vscode/*
+!.vscode/mcp.json
 pii_findings.csv
 pii_stats.csv
 data/part-m-00000.avro

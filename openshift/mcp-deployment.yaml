@@ -1,0 +1,149 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: pii-scanner-mcp
+parameters:
+- name: NAMESPACE
+  required: true
+- name: MCP_HOST
+  required: true
+objects:
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: pii-scanner-mcp-samples
+  data:
+    synthetic.csv: |
+      id,email,status,quantity
+      A,synthetic1@example.test,ready,10
+      B,synthetic2@example.test,ready,20
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: pii-scanner-mcp
+    labels:
+      app: pii-scanner-mcp
+    annotations:
+      image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"pii-scanner-api:mcp"},"fieldPath":"spec.template.spec.containers[?(@.name==\"mcp\")].image"}]'
+  spec:
+    replicas: 1
+    strategy:
+      type: Recreate
+    selector:
+      matchLabels:
+        app: pii-scanner-mcp
+    template:
+      metadata:
+        labels:
+          app: pii-scanner-mcp
+      spec:
+        containers:
+        - name: mcp
+          image: image-registry.openshift-image-registry.svc:5000/${NAMESPACE}/pii-scanner-api:mcp
+          imagePullPolicy: Always
+          command:
+          - python
+          - -m
+          - uvicorn
+          - mcp_http:create_app
+          - --factory
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          ports:
+          - name: http
+            containerPort: 8000
+          env:
+          - name: PII_SCANNER_API_URL
+            value: http://pii-scanner-api:80
+          - name: PII_SCANNER_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: pii-scanner-secret
+                key: api-key
+          - name: PII_SCANNER_MCP_KEY
+            valueFrom:
+              secretKeyRef:
+                name: pii-scanner-mcp-credentials
+                key: mcp-key
+          - name: PII_SCANNER_HASH_SALT
+            valueFrom:
+              secretKeyRef:
+                name: pii-scanner-mcp-credentials
+                key: hash-salt
+          - name: PII_SCANNER_MCP_INPUT_DIR
+            value: /mcp-input
+          - name: PII_SCANNER_MCP_UPLOAD_DIR
+            value: /tmp/mcp-uploads
+          - name: PII_SCANNER_MCP_ALLOWED_HOSTS
+            value: ${MCP_HOST},pii-scanner-mcp,pii-scanner-mcp:8000
+          - name: PII_SCANNER_MCP_ALLOWED_ORIGINS
+            value: https://${MCP_HOST}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+          - name: samples
+            mountPath: /mcp-input
+            readOnly: true
+          - name: temporary
+            mountPath: /tmp
+        volumes:
+        - name: samples
+          configMap:
+            name: pii-scanner-mcp-samples
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: pii-scanner-mcp
+  spec:
+    selector:
+      app: pii-scanner-mcp
+    ports:
+    - name: http
+      port: 80
+      targetPort: http
+- apiVersion: route.openshift.io/v1
+  kind: Route
+  metadata:
+    name: pii-scanner-mcp
+    annotations:
+      haproxy.router.openshift.io/timeout: 330s
+  spec:
+    host: ${MCP_HOST}
+    to:
+      kind: Service
+      name: pii-scanner-mcp
+    port:
+      targetPort: http
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect

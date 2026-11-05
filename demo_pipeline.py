@@ -713,7 +713,7 @@ with st.sidebar:
     dq_plausibility = st.checkbox("Value plausibility", value=False)
     dq_consistency = st.checkbox("Cross-column consistency", value=False)
     dq_completeness = st.checkbox("Completeness assessment", value=False)
-    dq_auto_expectations = st.checkbox("Auto-generate expectations", value=False)
+    dq_auto_expectations = st.checkbox("Auto-generate expectations", value=True)
     st.divider()
     st.caption("Start the API server:")
     st.code("uvicorn api:app --reload", language="bash")

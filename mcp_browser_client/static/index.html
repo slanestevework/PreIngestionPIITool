@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP Workbench</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/attachments.css">
+  <link rel="stylesheet" href="/static/chat-format.css">
+  <script defer src="/vendor/lucide.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <aside class="rail">
+    <a class="brand" href="/"><span class="brand-symbol"><i data-lucide="unplug"></i></span><span>MCP<br><strong>Workbench</strong></span></a>
+    <div class="rail-label">WORKSPACE</div>
+    <nav aria-label="Workspace views">
+      <button class="nav-item active" data-view="console" aria-label="Tool Console" title="Tool Console"><i data-lucide="terminal"></i><span>Tool Console</span><span class="nav-count" id="tool-count">0</span></button>
+      <button class="nav-item" data-view="agent" aria-label="Agent Chat" title="Agent Chat"><i data-lucide="messages-square"></i><span>Agent Chat</span></button>
+      <button class="nav-item" data-view="trace" aria-label="Call Trace" title="Call Trace"><i data-lucide="workflow"></i><span>Call Trace</span><span class="nav-count" id="trace-count">0</span></button>
+    </nav>
+    <div class="rail-bottom"><span class="local-dot"></span>LOCAL SESSION<button id="disconnect" class="icon-button" title="Disconnect and clear credentials" aria-label="Disconnect and clear credentials"><i data-lucide="log-out"></i></button></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="connection-label"><span id="connection-dot" class="status-dot"></span><strong id="server-name">No connection</strong><span id="transport-label">STREAMABLE HTTP</span></div>
+      <div class="topbar-actions"><span id="activity" role="status" aria-live="polite"></span><progress id="activity-progress" class="hidden" max="100" aria-label="Operation progress"></progress><button id="settings-open" class="icon-button" title="Connection settings" aria-label="Connection settings"><i data-lucide="settings-2"></i></button><button id="connect-open" class="button primary" aria-label="MCP connection" title="MCP connection"><i data-lucide="plug"></i><span>Connect</span></button></div>
+    </header>
+    <main>
+      <div id="notice" class="notice hidden" role="alert"><i data-lucide="circle-alert"></i><span></span><button class="icon-button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>
+      <section id="view-console" class="view">
+        <div class="page-heading"><div><div class="eyebrow">MCP / TOOLS</div><h1>Tool Console</h1></div><button id="refresh-tools" class="icon-button" title="Refresh tools" aria-label="Refresh tools"><i data-lucide="refresh-cw"></i></button></div>
+        <div class="console-grid">
+          <aside class="tool-sidebar"><label class="search"><i data-lucide="search"></i><input id="tool-search" type="search" placeholder="Filter tools" aria-label="Filter tools"></label><div id="tool-list" class="tool-list"></div></aside>
+          <section class="arguments-panel">
+            <div class="panel-heading"><h2 id="selected-name">Select a tool</h2><span id="tool-kind" class="tag">NOT CONNECTED</span></div>
+            <p id="tool-description" class="tool-description"></p>
+            <div class="editor-heading"><label for="arguments">Arguments</label><select id="example-select" aria-label="Argument examples"><option value="default">Default</option><option value="clean">Clean records</option><option value="issues">DQ failures</option></select></div>
+            <div id="argument-toggles" class="argument-toggles"></div>
+            <textarea id="arguments" class="code-editor" spellcheck="false" aria-label="Tool arguments">{}</textarea>
+            <div class="editor-footer"><span id="json-status">JSON</span><div><button id="format-json" class="icon-button" title="Format JSON" aria-label="Format JSON"><i data-lucide="braces"></i></button><button id="run-tool" class="button primary" disabled><i data-lucide="play"></i>Run tool</button></div></div>
+          </section>
+          <section class="result-panel">
+            <div class="result-tabs" role="tablist"><button class="active" id="result-tab" role="tab" aria-selected="true">Result</button><button id="schema-tab" role="tab" aria-selected="false">Schema</button><span id="elapsed"></span><button id="copy-result" class="icon-button" title="Copy result" aria-label="Copy result"><i data-lucide="copy"></i></button><button id="download-result" class="icon-button" title="Download result" aria-label="Download result"><i data-lucide="download"></i></button></div>
+            <div id="result-metrics" class="result-metrics hidden"></div>
+            <div id="artifact-results"></div>
+            <div id="result-empty" class="empty-state"><i data-lucide="scan-line"></i><span>No result</span></div>
+            <pre id="result-output" class="result-code hidden" tabindex="0"></pre>
+          </section>
+        </div>
+      </section>
+      <section id="view-agent" class="view hidden">
+        <div class="page-heading"><div><div class="eyebrow">MCP / AZURE OPENAI</div><h1>Agent Chat</h1></div><div class="heading-actions"><span id="model-label" class="tag">MODEL NOT CONFIGURED</span><button id="model-open" class="icon-button" title="Azure OpenAI settings" aria-label="Azure OpenAI settings"><i data-lucide="settings-2"></i></button><button id="clear-chat" class="icon-button" title="Clear conversation" aria-label="Clear conversation"><i data-lucide="trash-2"></i></button></div></div>
+        <div class="agent-grid"><section class="conversation">
+          <div id="messages" class="messages"><div class="empty-state"><i data-lucide="messages-square"></i><span>No messages</span></div></div><div id="chat-artifact-results"></div>
+          <div id="approval" class="approval hidden"><div class="approval-title"><i data-lucide="shield-question"></i><strong>Tool approval</strong><span id="approval-name"></span></div><div id="approval-flags" class="approval-flags"></div><div id="approval-options"></div><pre id="approval-arguments"></pre><div class="approval-actions"><button id="deny-call" class="button secondary"><i data-lucide="x"></i>Deny</button><button id="approve-call" class="button primary"><i data-lucide="check"></i>Approve call</button></div></div>
+          <form id="chat-form" class="composer"><div class="composer-options"><select id="prompt-example" aria-label="Synthetic test prompts"><option value="">Test prompts</option><option value="health">Service health</option><option value="issues">DQ failures and correction</option><option value="file">Synthetic file scan</option></select><span id="chat-status">Azure OpenAI</span></div><div class="attachment-bar"><label for="file-input" class="button secondary attach-button"><i data-lucide="paperclip"></i><span>Attach file</span></label><input id="file-input" class="visually-hidden" type="file" accept=".avro,.csv,.json,.parquet,.txt,.xls,.xlsx"><span id="attachment-name" class="attachment-name hidden"></span><button id="remove-attachment" class="icon-button hidden" type="button" title="Remove attachment" aria-label="Remove attachment"><i data-lucide="x"></i></button><label id="external-ai-option" class="consent hidden"><input id="external-ai-consent" type="checkbox"><span>Allow narrative, cross-column, and generated-expectation checks to send profiles or samples to the scanner model provider.</span></label><label id="include-details-option" class="consent hidden"><input id="include-details-consent" type="checkbox"><span>Include detailed output (may contain sensitive sample values sent to Azure OpenAI).</span></label></div><div class="composer-input"><textarea id="chat-input" placeholder="Message" aria-label="Message" rows="3" maxlength="20000"></textarea><button id="send-message" class="icon-button send-button" type="submit" title="Send message" aria-label="Send message"><i data-lucide="arrow-up"></i></button></div></form>
+        </section><aside class="agent-tools"><div class="panel-heading"><h2>Enabled tools</h2><span id="enabled-count" class="tag">0</span></div><div id="enabled-tools"></div></aside></div>
+      </section>
+      <section id="view-trace" class="view hidden"><div class="page-heading"><div><div class="eyebrow">MCP / ACTIVITY</div><h1>Call Trace</h1></div><button id="export-trace" class="icon-button" title="Download call trace" aria-label="Download call trace"><i data-lucide="download"></i></button></div><div id="trace-list"><div class="empty-state"><i data-lucide="workflow"></i><span>No calls</span></div></div></section>
+    </main>
+    <footer class="statusbar"><span id="endpoint-status">DISCONNECTED</span><span><i data-lucide="shield-check"></i>Loopback only</span></footer>
+  </div>
+  <dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-heading"><h2 id="settings-title">Connections</h2><button id="settings-close" class="icon-button" title="Close settings" aria-label="Close settings"><i data-lucide="x"></i></button></div><div class="settings-tabs" role="tablist"><button id="mcp-settings-tab" class="active" role="tab">MCP server</button><button id="model-settings-tab" role="tab">Azure OpenAI</button></div>
+    <form id="connection-form" class="settings-form"><label id="server-url-setting">Server URL<input id="server-url" type="url" required autocomplete="off"></label><label id="mcp-key-setting">MCP API key<input id="mcp-key" type="password" autocomplete="new-password" placeholder="Enter key"></label><label id="mcp-remember-setting" class="consent remember-option"><input id="mcp-remember" type="checkbox"><span>Remember this connection in the OS credential store.</span></label><div class="settings-footer"><span class="tag">X-API-KEY</span><button id="connect-submit" type="submit" class="button primary"><i data-lucide="plug"></i>Connect server</button></div></form>
+    <form id="model-form" class="settings-form hidden"><label>Azure endpoint<input id="azure-endpoint" type="url" placeholder="https://resource.openai.azure.com" required autocomplete="off"></label><div class="form-row"><label>Deployment<input id="azure-deployment" required autocomplete="off"></label><label>API version<input id="azure-version" value="2025-04-01-preview" required></label></div><label>Azure API key<input id="azure-key" name="azure-api-key" type="password" autocomplete="current-password" placeholder="Enter key"></label><label class="consent"><input id="azure-consent" type="checkbox" required><span>Allow conversation and approved tool results to be sent to Azure OpenAI.</span></label><label id="azure-remember-setting" class="consent remember-option"><input id="azure-remember" type="checkbox"><span>Remember this model connection in the OS credential store.</span></label><label id="azure-browser-remember-setting" class="consent remember-option hidden"><input id="azure-browser-remember" type="checkbox"><span>Remember endpoint and deployment in this browser. The API key is not saved.</span></label><div class="settings-footer"><span class="tag">RESPONSES API</span><button type="submit" class="button primary"><i data-lucide="check"></i>Save model</button></div></form>
+    <div id="settings-error" class="settings-error hidden" role="alert"></div>
+  </dialog>
+  <dialog id="large-file-dialog" aria-labelledby="large-file-title"><div class="dialog-heading"><h2 id="large-file-title">File exceeds the workbench limit</h2><button id="large-file-close" class="icon-button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div><div class="large-file-copy"><p>This chat accepts files up to 10 MiB. Export about 1,000 representative rows as CSV, then attach that smaller sample to continue here.</p><p>The OpenShift ingestion pipeline accepts uploads up to its configured 2 GiB limit, subject to memory and processing limits. For Avro files at least 100 MiB, its 1,000-row sample mode defaults on; remediation then applies to the sample, not the full source.</p></div><div class="large-file-actions"><button id="large-file-dismiss" class="button secondary" type="button">Close</button><a id="demo-pipeline-link" class="button primary hidden" href="#" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>Open ingestion pipeline</a></div></dialog>
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true"><div class="drop-prompt"><i data-lucide="upload-cloud"></i><strong>Drop to attach file</strong><span>CSV, JSON, TXT, Parquet, Avro, XLS, or XLSX · 10 MiB max</span></div></div>
+</body>
+</html>
