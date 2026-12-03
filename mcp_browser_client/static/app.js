@@ -15,25 +15,10 @@ let resultValue = null;
 let manualTrace = [];
 let showingSchema = false;
 const enabled = new Set();
-const AZURE_SETTINGS_STORAGE_KEY = "mcp-workbench.azure-settings.v1";
 const icons = () => window.lucide?.createIcons();
 const pretty = value => JSON.stringify(value, null, 2);
 const node = (tag, className, text) => {const element = document.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; return element;};
 const icon = name => {const element = node("i"); element.dataset.lucide = name; return element;};
-function readAzureSettings() {
-  try {
-    const settings = JSON.parse(localStorage.getItem(AZURE_SETTINGS_STORAGE_KEY) || "null");
-    if (settings && typeof settings.endpoint === "string" && typeof settings.deployment === "string" && typeof settings.api_version === "string") return settings;
-  } catch {}
-  return {};
-}
-function writeAzureSettings(settings) {
-  try {localStorage.setItem(AZURE_SETTINGS_STORAGE_KEY, JSON.stringify(settings)); return true;}
-  catch {return false;}
-}
-function clearAzureSettings() {
-  try {localStorage.removeItem(AZURE_SETTINGS_STORAGE_KEY);} catch {}
-}
 function notify(message, success = false) {const element = $("#notice"); element.classList.remove("hidden"); element.classList.toggle("success", success); element.querySelector("span").textContent = message;}
 function promptLargeFile() {if (!$("#large-file-dialog").open) $("#large-file-dialog").showModal();}
 async function api(path, body, method) {
@@ -112,10 +97,6 @@ function openSettings(tab = "mcp") {
   if (!$("#settings-dialog").open) $("#settings-dialog").showModal();
 }
 function connectionState() {
-  const managedMcp = Boolean(state.mcp_key_managed);
-  $("#server-url").disabled = managedMcp;
-  $("#mcp-key-setting").classList.toggle("hidden", managedMcp);
-  $("#mcp-remember-setting").classList.toggle("hidden", managedMcp);
   $("#connection-dot").classList.toggle("connected", state.connected);
   $("#server-name").textContent = state.connected ? state.server_name : "No connection";
   $("#connect-open span").textContent = state.connected ? "Connection" : "Connect";
@@ -131,8 +112,7 @@ function renderAttachment() {
   $("#attachment-name").classList.toggle("hidden", !item);
   $("#remove-attachment").classList.toggle("hidden", !item);
   $("#external-ai-option").classList.toggle("hidden", !item);
-  $("#include-details-option").classList.toggle("hidden", !item);
-  if (!item) {$("#external-ai-consent").checked = false; $("#include-details-consent").checked = false;}
+  if (!item) $("#external-ai-consent").checked = false;
   updateButtons(); icons();
 }
 function toolIcon(name) {if (name.includes("health")) return "activity"; if (name.includes("remediate")) return "shield-check"; if (name.includes("analyze")) return "chart-no-axes-combined"; if (name.includes("scan")) return "scan-line"; return "list-checks";}
@@ -233,27 +213,10 @@ function tableCells(line) {
   return trimmed.split(/(?<!\\)\|/).map(cell => cell.replace(/\\\|/g, "|").trim());
 }
 function isTableDivider(line) {return line.includes("|") && tableCells(line).every(cell => /^:?-{3,}:?$/.test(cell));}
-function appendInlineContent(container, content) {
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
-  let cursor = 0;
-  for (const match of content.matchAll(pattern)) {
-    if (match.index > cursor) container.append(document.createTextNode(content.slice(cursor, match.index)));
-    const token = match[0];
-    if (token.startsWith("**")) container.append(node("strong", "", token.slice(2, -2)));
-    else if (token.startsWith("`")) container.append(node("code", "message-inline-code", token.slice(1, -1)));
-    else container.append(node("em", "", token.slice(1, -1)));
-    cursor = match.index + token.length;
-  }
-  if (cursor < content.length) container.append(document.createTextNode(content.slice(cursor)));
-}
 function appendMessageContent(container, content) {
   const lines = String(content || "").split(/\r?\n/); let textLines = [];
   const flushText = () => {
-    if (textLines.length) {
-      const paragraph = node("p", "message-paragraph");
-      appendInlineContent(paragraph, textLines.join(" "));
-      container.append(paragraph);
-    }
+    if (textLines.length) container.append(node("p", "message-paragraph", textLines.join("\n")));
     textLines = [];
   };
   for (let index = 0; index < lines.length;) {
@@ -277,30 +240,8 @@ function appendMessageContent(container, content) {
       }
       table.append(tbody); wrapper.append(table); container.append(wrapper);
       while (index < lines.length && !lines[index].trim()) index += 1;
-    } else if (/^#{1,3}\s+/.test(lines[index])) {
-      flushText();
-      const heading = lines[index].match(/^(#{1,3})\s+(.+)$/);
-      const level = Math.min(heading[1].length + 1, 4);
-      const element = node(`h${level}`, `message-heading level-${level - 1}`);
-      appendInlineContent(element, heading[2]);
-      container.append(element);
-      index += 1;
-    } else if (/^\s*[-*]\s+/.test(lines[index]) || /^\s*\d+\.\s+/.test(lines[index])) {
-      flushText();
-      const ordered = /^\s*\d+\.\s+/.test(lines[index]);
-      const list = node(ordered ? "ol" : "ul", "message-list");
-      const itemPattern = ordered ? /^\s*\d+\.\s+(.+)$/ : /^\s*[-*]\s+(.+)$/;
-      while (index < lines.length && itemPattern.test(lines[index])) {
-        const item = node("li");
-        appendInlineContent(item, lines[index].match(itemPattern)[1]);
-        list.append(item);
-        index += 1;
-      }
-      container.append(list);
     } else {
-      if (!lines[index].trim()) flushText();
-      else textLines.push(lines[index]);
-      index += 1;
+      textLines.push(lines[index]); index += 1;
     }
   }
   flushText();
@@ -375,13 +316,13 @@ $("#result-tab").onclick = () => {showingSchema = false; renderResult();}; $("#s
 $("#copy-result").onclick = async () => {try {await navigator.clipboard.writeText($("#result-output").textContent); notify("Result copied.", true);} catch {notify("Clipboard access is unavailable.");}};
 $("#download-result").onclick = () => download(resultValue, "mcp-result.json"); $("#export-trace").onclick = () => download(allTrace(), "mcp-trace.json");
 $("#connection-form").onsubmit = event => {event.preventDefault(); busy("Connecting", async () => {
-  const endpoint = $("#server-url").value.trim(); const key = state.mcp_key_managed ? "" : $("#mcp-key").value; const remember = !state.mcp_key_managed && $("#mcp-remember").checked; $("#mcp-key").value = "";
+  const endpoint = $("#server-url").value.trim(); const key = $("#mcp-key").value; const remember = $("#mcp-remember").checked; $("#mcp-key").value = "";
   const data = await api("/api/connect", {endpoint, api_key: key, remember}); state = {...state, ...data, endpoint, connected: true, messages: [], trace: [], pending: null, uploads: [], artifacts: []};
   manualTrace = []; resultValue = null; enabled.clear(); state.tools.filter(tool => tool.annotations?.readOnlyHint !== false).forEach(tool => enabled.add(tool.name));
   attachedFile = null; pendingFile = null; renderAttachment(); connectionState(); renderTools(); renderChat(); if (state.tools.length) selectTool(state.tools[0]); renderResult(); $("#settings-dialog").close(); $("#notice").classList.add("hidden");
   if (data.remember_error) notify(data.remember_error); else if (data.cleanup_warning) notify("An old MCP upload could not be removed immediately; the server will expire it automatically.");
 });};
-$("#refresh-tools").onclick = () => busy("Refreshing", async () => {const data = await api("/api/connect", {endpoint: state.endpoint, remember: !state.mcp_key_managed && $("#mcp-remember").checked}); state = {...state, ...data, messages: [], trace: [], pending: null, uploads: [], artifacts: []}; attachedFile = null; pendingFile = null; renderAttachment(); connectionState(); renderTools(); renderChat(); if (state.tools.length) selectTool(state.tools.find(tool => tool.name === selected?.name) || state.tools[0]);});
+$("#refresh-tools").onclick = () => busy("Refreshing", async () => {const data = await api("/api/connect", {endpoint: state.endpoint, remember: $("#mcp-remember").checked}); state = {...state, ...data, messages: [], trace: [], pending: null, uploads: [], artifacts: []}; attachedFile = null; pendingFile = null; renderAttachment(); connectionState(); renderTools(); renderChat(); if (state.tools.length) selectTool(state.tools.find(tool => tool.name === selected?.name) || state.tools[0]);});
 $("#disconnect").onclick = () => busy("Disconnecting", async () => {const data = await api("/api/disconnect", {}); state = {...state, connected: false, tools: [], model_configured: false, deployment: "", messages: [], trace: [], pending: null, uploads: [], artifacts: [], mcp_credential_saved: false, azure_credential_saved: false}; selected = null; attachedFile = null; pendingFile = null; manualTrace = []; enabled.clear(); $("#azure-key").value = ""; $("#mcp-key").value = ""; $("#mcp-remember").checked = false; $("#azure-remember").checked = false; $("#external-ai-consent").checked = false; $("#selected-name").textContent = "Select a tool"; $("#tool-description").textContent = ""; $("#arguments").value = "{}"; renderAttachment(); connectionState(); renderTools(); renderChat(); renderResult(); if (data.remember_error) notify(data.remember_error); else if (data.cleanup_warning) notify("An upload could not be removed immediately; the MCP server will expire it automatically.");});
 function chooseFile(file) {
   if (file.size > 10 * 1024 * 1024) {promptLargeFile(); return;}
@@ -426,14 +367,8 @@ $("#remove-attachment").onclick = () => {
 $("#large-file-close").onclick = () => $("#large-file-dialog").close();
 $("#large-file-dismiss").onclick = () => $("#large-file-dialog").close();
 $("#model-form").onsubmit = event => {event.preventDefault(); busy("Configuring", async () => {
-  const settings = {endpoint: $("#azure-endpoint").value.trim(), deployment: $("#azure-deployment").value.trim(), api_version: $("#azure-version").value.trim()};
-  const rememberInBrowser = !state.credential_store_available && $("#azure-browser-remember").checked;
-  const body = {...settings, api_key: $("#azure-key").value, consent: $("#azure-consent").checked, remember: state.credential_store_available && $("#azure-remember").checked}; $("#azure-key").value = "";
-  const data = await api("/api/model", body);
-  if (rememberInBrowser) {
-    if (!writeAzureSettings(settings)) notify("Browser storage is unavailable; model settings were not remembered.");
-  } else clearAzureSettings();
-  state.model_configured = data.configured; state.deployment = data.deployment; state.azure_credential_saved = data.azure_credential_saved; state.messages = []; state.trace = []; state.pending = null; connectionState(); renderChat(); $("#settings-dialog").close(); view("agent"); if (data.remember_error) notify(data.remember_error);
+  const body = {endpoint: $("#azure-endpoint").value.trim(), deployment: $("#azure-deployment").value.trim(), api_version: $("#azure-version").value.trim(), api_key: $("#azure-key").value, consent: $("#azure-consent").checked, remember: $("#azure-remember").checked}; $("#azure-key").value = "";
+  const data = await api("/api/model", body); state.model_configured = data.configured; state.deployment = data.deployment; state.azure_credential_saved = data.azure_credential_saved; state.messages = []; state.trace = []; state.pending = null; connectionState(); renderChat(); $("#settings-dialog").close(); view("agent"); if (data.remember_error) notify(data.remember_error);
 });};
 const prompts = {health: "Use the MCP tool to check service health.", issues: 'Validate these synthetic records: [{"id":"A","status":null},{"id":"A","status":null}]. Explain failures, propose corrected records, and validate the correction. Do not modify files.', file: "Run validate_file and scan_file on synthetic.csv. Summarize the results without raw samples, external AI analysis, or remediation."};
 $("#prompt-example").onchange = event => {if (prompts[event.target.value]) $("#chat-input").value = prompts[event.target.value];};
@@ -448,7 +383,7 @@ $("#chat-form").onsubmit = event => {event.preventDefault(); const message = $("
     state.uploads = [...(state.uploads || []), attachedFile]; pendingFile = null; renderAttachment();
     showProgress("Preparing analysis request");
   }
-  const data = await api("/api/chat", {message, tool_names: [...enabled], upload_ids: attachedFile ? [attachedFile.id] : [], allow_external_ai: Boolean(attachedFile && $("#external-ai-consent").checked), include_details: Boolean(attachedFile && $("#include-details-consent").checked)});
+  const data = await api("/api/chat", {message, tool_names: [...enabled], upload_ids: attachedFile ? [attachedFile.id] : [], allow_external_ai: Boolean(attachedFile && $("#external-ai-consent").checked)});
   Object.assign(state, data); $("#chat-input").value = ""; renderChat();
 });};
 async function approve(approved) {if (!state.pending) return; await busy(approved ? "Running" : "Thinking", async () => {const data = await api("/api/approve", {approval_id: state.pending.id, approved, include_data: approved && state.pending.name === "remediate_file" && returnRemediatedCsv}); Object.assign(state, data); renderChat(); renderResult();});}
@@ -463,15 +398,11 @@ $("#approve-call").onclick = () => approve(true); $("#deny-call").onclick = () =
 $("#clear-chat").onclick = () => busy("Clearing", async () => {Object.assign(state, await api("/api/chat/clear", {})); attachedFile = null; pendingFile = null; $("#file-input").value = ""; renderAttachment(); renderChat(); if (state.cleanup_warning) notify("An upload could not be removed immediately; the MCP server will expire it automatically.");});
 (async () => {try {
   state = await api("/api/state"); csrf = state.csrf; $("#server-url").value = state.endpoint;
-  const localAzureSettings = readAzureSettings();
-  $("#azure-endpoint").value = state.azure_endpoint || localAzureSettings.endpoint || ""; $("#azure-deployment").value = state.azure_deployment || localAzureSettings.deployment || ""; $("#azure-version").value = state.azure_api_version || localAzureSettings.api_version || "2025-04-01-preview";
+  $("#azure-endpoint").value = state.azure_endpoint || ""; $("#azure-deployment").value = state.azure_deployment || ""; $("#azure-version").value = state.azure_api_version || "2025-04-01-preview";
   const pipelineLink = $("#demo-pipeline-link");
   if (state.demo_url) {pipelineLink.href = state.demo_url; pipelineLink.classList.remove("hidden");}
   $("#mcp-remember").checked = Boolean(state.mcp_credential_saved); $("#azure-remember").checked = Boolean(state.azure_credential_saved);
   $("#mcp-remember").disabled = !state.credential_store_available; $("#azure-remember").disabled = !state.credential_store_available;
-  $("#azure-remember-setting").classList.toggle("hidden", !state.credential_store_available);
-  $("#azure-browser-remember-setting").classList.toggle("hidden", state.credential_store_available);
-  $("#azure-browser-remember").checked = Boolean(localAzureSettings.endpoint);
   attachedFile = state.uploads?.[0] || null; renderAttachment();
   state.tools.filter(tool => tool.annotations?.readOnlyHint !== false).forEach(tool => enabled.add(tool.name)); connectionState(); renderTools(); renderChat(); if (state.tools.length) selectTool(state.tools[0]); if (!state.connected) openSettings();
 } catch (error) {notify(error.message);} icons();})();

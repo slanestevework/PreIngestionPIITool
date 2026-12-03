@@ -1,0 +1,21 @@
+{
+  "inputs": [
+    {
+      "id": "dq-api-key",
+      "type": "promptString",
+      "description": "DQ scanner API key",
+      "password": true
+    }
+  ],
+  "servers": {
+    "dq-validation": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["${workspaceFolder}/dq_mcp.py"],
+      "env": {
+        "PII_SCANNER_API_URL": "http://127.0.0.1:8000",
+        "PII_SCANNER_API_KEY": "${input:dq-api-key}"
+      }
+    }
+  }
+}
