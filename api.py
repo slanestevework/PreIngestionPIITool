@@ -30,6 +30,27 @@ from remediate import remediate_dataframe, RemediationRecord
 
 
 class ScanRecordsRequest(BaseModel):
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "records": [
+                        {
+                            "record_id": "A-1001",
+                            "contact_email": "alex.rivera@example.com",
+                            "contact_phone": "+1-202-555-0147",
+                        },
+                        {
+                            "record_id": "A-1002",
+                            "contact_email": "jordan.lee@example.net",
+                            "contact_phone": "+1-202-555-0198",
+                        },
+                    ],
+                    "source_name": "synthetic_customers.json",
+                }
+            ]
+        }
+    }
     records: list[dict[str, Any]] = Field(
         ..., description="Array of JSON records to scan for PII."
     )
@@ -40,6 +61,20 @@ class ScanRecordsRequest(BaseModel):
 
 
 class ScanTextRequest(BaseModel):
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "text": (
+                        "Contact Alex Rivera at alex.rivera@example.com "
+                        "or +1-202-555-0147."
+                    ),
+                    "source_name": "synthetic_notes.txt",
+                    "column_name": "note",
+                }
+            ]
+        }
+    }
     text: str = Field(..., description="Raw text to scan.")
     source_name: str = Field(
         default="inline_text.txt",
@@ -132,11 +167,13 @@ def _load_dataframe_from_upload(upload_file: UploadFile, payload: bytes) -> pd.D
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    """Check whether the API service is responding."""
     return {"status": "ok"}
 
 
 @app.post("/scan/records", dependencies=[Depends(_require_api_key)])
 def scan_records(request: ScanRecordsRequest) -> dict[str, Any]:
+    """Scan inline JSON records for potential PII."""
     if not request.records:
         raise HTTPException(status_code=400, detail="records must not be empty")
 
@@ -146,6 +183,7 @@ def scan_records(request: ScanRecordsRequest) -> dict[str, Any]:
 
 @app.post("/scan/text", dependencies=[Depends(_require_api_key)])
 def scan_text(request: ScanTextRequest) -> dict[str, Any]:
+    """Scan raw text for potential PII."""
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="text must not be empty")
 
@@ -159,6 +197,7 @@ def scan_text(request: ScanTextRequest) -> dict[str, Any]:
 
 @app.post("/scan/file", dependencies=[Depends(_require_api_key)])
 async def scan_file(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload a supported file and scan its contents for potential PII."""
     extension = Path(file.filename or "").suffix.lower().lstrip(".")
     if extension not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
@@ -228,7 +267,7 @@ async def quality_ai_analysis_file(
     auto_expectations: bool = False,
     known_pii_columns: list[str] = Query(default=[]),
 ) -> dict[str, Any]:
-    """Run AI-powered DQ checks (Azure OpenAI + Isolation Forest) on an uploaded file."""
+    """Run selected DQ analyses on a file; some checks may use the configured AI provider."""
     extension = Path(file.filename or "").suffix.lower().lstrip(".")
     if extension not in SUPPORTED_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Unsupported file type.")

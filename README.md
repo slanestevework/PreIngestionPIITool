@@ -78,6 +78,9 @@ OpenAPI docs:
 - `http://localhost:8000/docs`
 - `http://localhost:8000/openapi.json`
 
+See [API_GUIDE.md](API_GUIDE.md) for the OpenShift Swagger URL, endpoint overview,
+authentication guidance, and copy-ready Python examples.
+
 Optional API key protection:
 
 ```powershell
